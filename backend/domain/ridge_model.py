@@ -5,14 +5,24 @@ from sklearn.preprocessing import StandardScaler
 
 from domain.gesture_history import FIELDS
 
+ALPHA=.65
 
-def predict(form,rows):
-    x=np.array([[row[key] for key in FIELDS] for row in rows])
-    y=np.array([[row["gain_db"],row["delay_ms"]] for row in rows])
+
+def _matrix(rows):
+    return (np.array([[row[key] for key in FIELDS] for row in rows]),
+            np.array([[row["gain_db"],row["delay_ms"]] for row in rows]))
+
+
+def train(rows):
+    """Fit the scaler and multi-output Ridge model returned for later prediction."""
+    x,y=_matrix(rows)
     pre=StandardScaler().fit(x)
-    features=pre.transform(x)
-    model=Ridge(alpha=.65).fit(features,y)
-    gain,delay=model.predict(pre.transform([[form[key] for key in FIELDS]]))[0]
-    metrics={"rows":len(rows),"rmse":np.sqrt(np.mean((model.predict(features)-y)**2,axis=0)).tolist(),
-             "coefficients":model.coef_.tolist()}
-    return float(gain),max(0.,float(delay)),metrics
+    model=Ridge(alpha=ALPHA).fit(pre.transform(x),y)
+    return pre,model
+
+
+def rmse(pre,model,rows):
+    """Root mean square error for gain and delay over the supplied samples."""
+    x,y=_matrix(rows)
+    error=model.predict(pre.transform(x))-y
+    return np.sqrt(np.mean(error**2,axis=0)).tolist()

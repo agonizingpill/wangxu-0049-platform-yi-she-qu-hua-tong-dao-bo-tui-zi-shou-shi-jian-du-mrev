@@ -13,7 +13,7 @@ curl -fsS http://localhost:18628/health
 
 网关 18628、API 19628、数据库 18128。OpenAPI 在 `/openapi.json`。Compose 起五个服务 Nginx、FastAPI、Python worker、PostgreSQL、Redis。业务代码位于 `backend/domain/`，约束位于 `backend/migrations/`。本地安装后端 requirements，配置 `DATABASE_URL`、`REDIS_URL`、`PROJECT_ID` 及 `JWT_SECRET`，分别运行 `uvicorn main:app` 和 `python -m core.queue_worker`。MIT License。
 
-通过 `/auth/login` 取 JWT Bearer。主管 `admin / admin-wangxu-demo` 登台和签测试，导播 `operator / operator-wangxu-demo` 安排声源、录联测，观察员 `viewer / viewer-wangxu-demo` 查回执。seed 装两个独立配额的实物插口和 48 条专家手势。
+通过 `/auth/login` 取 JWT Bearer。主管 `admin / admin-wangxu-demo` 登台和签测试，导播 `operator / operator-wangxu-demo` 安排声源、录联测，观察员 `viewer / viewer-wangxu-demo` 查回执。seed 装两个独立配额的实物插口、48 条专家手势和 30 条未参训盲测样本。
 
 ## 彩排剧本
 
@@ -26,3 +26,12 @@ curl -fsS http://localhost:18628/health
 7. 09:20 主管核对三片段及独立记录人并签交割。
 
 回归输入为推子行程、手势毫秒、停顿次数和接近方向系数，标准化后用多输出 Ridge 拟合两个目标。结果留摘要、两个 RMSE 和两组系数。占用采用半开时段。实测阶段 `mute`、`patch`、`restore` 见 `steps.py` 与联测迁移，前两步要求实测低于等于 -50 dB，复声须同时满足插口限值及拟合偏差限值。
+
+## 手势纠错与模型版本
+
+主管用 `POST /gesture-corrections` 提交一组专家手势纠错（`corrections` 数组，同一笔最多 50 条），整笔一起生效。新模型先用同一批 `blind_gestures` 盲测：只有增益与时延的 RMSE 都不比现用版本大，才写入 `gesture_model_versions` 并启用；否则整笔 409 退回，历史手势不动。`POST /gesture-corrections/preview` 只给判定，不写库。
+
+若同一笔里有一条已被别的纠错启用过，整笔退回主管；改的是不同条目则按现用版本重新拟合、重新盲测。请求可带 `base_version` 指明起草时的现用版本，这样先前那笔的条目会被判定为冲突。`GET /gesture-models` 与 `/gesture-models/{id}` 列出各版本及其盲测指标，`created_by` 记录提交人。
+
+盲测期间估算照常排队。`POST /allocations/{code}/fits` 入队时把当时的 `model_version` 写进任务载荷，worker 再算也只用冻结的系数，不受之后启用新版本影响。估算失败后 `POST /jobs/{job_id}/retry` 只重排原载荷，仍用原版；`GET /jobs/{job_id}`、`GET /allocations/{code}/fits/{fit_id}` 都返回该条建议用的 `model_version`。
+

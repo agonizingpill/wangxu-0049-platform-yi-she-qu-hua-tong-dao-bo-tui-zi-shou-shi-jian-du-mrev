@@ -5,5 +5,5 @@ from domain.gesture_fits import calculate
 
 def run(conn,kind,payload):
     if kind=="estimate_fader":
-        return calculate(conn,payload["code"],payload["form"])
+        return calculate(conn,payload)
     raise DomainError(422,"Unknown console prediction task")
